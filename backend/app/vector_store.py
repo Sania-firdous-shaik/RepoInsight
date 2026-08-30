@@ -2,7 +2,6 @@ import faiss
 import numpy as np
 from sentence_transformers import SentenceTransformer
 
-
 # ==================================================
 # LOCAL EMBEDDING MODEL
 # ==================================================
@@ -20,24 +19,40 @@ print("Embedding model loaded successfully.")
 # GENERATE EMBEDDINGS
 # ==================================================
 
-def generate_embeddings(texts):
+def generate_embeddings(texts, batch_size=16):
     """
-    Generate embeddings locally using
-    Sentence Transformers.
-
-    No Gemini API calls are made here.
+    Generate embeddings in small batches to reduce
+    memory usage on low-memory servers.
     """
 
     if not texts:
-        return np.array([], dtype="float32")
+        return np.empty((0, 384), dtype="float32")
 
-    embeddings = embedding_model.encode(
-        texts,
-        convert_to_numpy=True,
-        normalize_embeddings=True
-    )
+    all_embeddings = []
 
-    return embeddings.astype("float32")
+    for start in range(0, len(texts), batch_size):
+
+        batch = texts[start:start + batch_size]
+
+        print(
+            f"Embedding chunks "
+            f"{start + 1}-{min(start + batch_size, len(texts))} "
+            f"of {len(texts)}"
+        )
+
+        embeddings = embedding_model.encode(
+            batch,
+            batch_size=batch_size,
+            convert_to_numpy=True,
+            normalize_embeddings=True,
+            show_progress_bar=False
+        )
+
+        all_embeddings.append(
+            embeddings.astype("float32")
+        )
+
+    return np.vstack(all_embeddings)
 
 
 # ==================================================
@@ -45,10 +60,6 @@ def generate_embeddings(texts):
 # ==================================================
 
 def create_vector_store(chunks):
-    """
-    Create a FAISS vector store from
-    repository code chunks.
-    """
 
     if not chunks:
         raise ValueError(
@@ -65,7 +76,10 @@ def create_vector_store(chunks):
         f"{len(texts)} chunks..."
     )
 
-    embeddings = generate_embeddings(texts)
+    embeddings = generate_embeddings(
+        texts,
+        batch_size=16
+    )
 
     dimension = embeddings.shape[1]
 
@@ -73,8 +87,6 @@ def create_vector_store(chunks):
         f"Embedding dimension: {dimension}"
     )
 
-    # Inner product works well with normalized
-    # embeddings and behaves like cosine similarity.
     index = faiss.IndexFlatIP(dimension)
 
     index.add(embeddings)
@@ -97,10 +109,6 @@ def search_vector_store(
     query,
     top_k=5
 ):
-    """
-    Search the FAISS vector store using
-    a natural-language query.
-    """
 
     if index is None:
         raise ValueError(
@@ -112,12 +120,11 @@ def search_vector_store(
             "No repository chunks are available."
         )
 
-    # Embed the user's question locally
     query_embedding = generate_embeddings(
-        [query]
+        [query],
+        batch_size=1
     )
 
-    # Search FAISS
     distances, indices = index.search(
         query_embedding,
         min(top_k, len(chunks))
