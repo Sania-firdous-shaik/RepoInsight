@@ -1,8 +1,3 @@
-allow_origins=[
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "https://repo-insight-zeta.vercel.app",
-],
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -53,6 +48,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 # ==================================================
 # GEMINI
 # ==================================================
@@ -61,7 +57,7 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 if not GEMINI_API_KEY:
     raise RuntimeError(
-        "GEMINI_API_KEY is missing. Please add it to backend/.env"
+        "GEMINI_API_KEY is missing. Please add it to Render Environment Variables."
     )
 
 client = genai.Client(
@@ -134,6 +130,7 @@ def analyze_repository(request: RepositoryRequest):
         print("Repository:", request.repo_url)
         print("========================================\n")
 
+
         # ------------------------------------------
         # Step 1: Clone repository
         # ------------------------------------------
@@ -146,6 +143,7 @@ def analyze_repository(request: RepositoryRequest):
             "Repository cloned:",
             repository_path
         )
+
 
         # ------------------------------------------
         # Step 2: Create code chunks
@@ -160,12 +158,15 @@ def analyze_repository(request: RepositoryRequest):
             len(new_chunks)
         )
 
+
         # ------------------------------------------
         # Step 3: Create FAISS vector store
         # ------------------------------------------
 
-        new_vector_index, embeddings = create_vector_store(
-            new_chunks
+        new_vector_index, embeddings, new_chunks = (
+            create_vector_store(
+                new_chunks
+            )
         )
 
         print(
@@ -173,24 +174,36 @@ def analyze_repository(request: RepositoryRequest):
             new_vector_index.ntotal
         )
 
+
         # ------------------------------------------
         # Step 4: Save application state
         # ------------------------------------------
 
         app.state.chunks = new_chunks
+
         app.state.vector_index = new_vector_index
+
         app.state.repository_path = repository_path
 
-        print("\nRepository state saved successfully.")
+
+        print(
+            "\nRepository state saved successfully."
+        )
+
         print(
             "Chunks:",
             len(app.state.chunks)
         )
+
         print(
             "Vectors:",
             app.state.vector_index.ntotal
         )
-        print("========================================\n")
+
+        print(
+            "========================================\n"
+        )
+
 
         # ------------------------------------------
         # Step 5: Return result
@@ -198,15 +211,24 @@ def analyze_repository(request: RepositoryRequest):
 
         return {
             "message": "Repository successfully indexed",
-            "repository_path": repository_path,
-            "total_chunks": len(new_chunks),
-            "embedding_dimension": int(
-                embeddings.shape[1]
-            ),
-            "vectors_stored": int(
-                new_vector_index.ntotal
-            )
+
+            "repository_path":
+                repository_path,
+
+            "total_chunks":
+                len(new_chunks),
+
+            "embedding_dimension":
+                int(
+                    embeddings.shape[1]
+                ),
+
+            "vectors_stored":
+                int(
+                    new_vector_index.ntotal
+                )
         }
+
 
     except Exception as e:
 
@@ -230,9 +252,6 @@ def list_repository_files():
 
     chunks = app.state.chunks
 
-    # ------------------------------------------
-    # Check repository
-    # ------------------------------------------
 
     if not chunks:
 
@@ -241,9 +260,6 @@ def list_repository_files():
             detail="Please analyze a repository first."
         )
 
-    # ------------------------------------------
-    # Get unique file paths
-    # ------------------------------------------
 
     files = sorted(
         list(
@@ -253,6 +269,7 @@ def list_repository_files():
             )
         )
     )
+
 
     return {
         "files": files,
@@ -267,10 +284,6 @@ def list_repository_files():
 @app.post("/ask")
 def ask_repository(request: QuestionRequest):
 
-    # ------------------------------------------
-    # Validate question
-    # ------------------------------------------
-
     if not request.question.strip():
 
         raise HTTPException(
@@ -278,34 +291,39 @@ def ask_repository(request: QuestionRequest):
             detail="Question cannot be empty."
         )
 
-    # ------------------------------------------
-    # Get application state
-    # ------------------------------------------
 
     chunks = app.state.chunks
+
     vector_index = app.state.vector_index
 
+
     print("\n========================================")
-    print("ASK REQUEST")
+
+    print(
+        "ASK REQUEST"
+    )
+
     print(
         "Question:",
         request.question
     )
+
     print(
         "Chunks available:",
         len(chunks)
     )
+
     print(
         "Vector index:",
         "Available"
         if vector_index is not None
         else "None"
     )
-    print("========================================\n")
 
-    # ------------------------------------------
-    # Check repository state
-    # ------------------------------------------
+    print(
+        "========================================\n"
+    )
+
 
     if not chunks or vector_index is None:
 
@@ -313,6 +331,7 @@ def ask_repository(request: QuestionRequest):
             status_code=400,
             detail="Please analyze a repository first."
         )
+
 
     try:
 
@@ -327,19 +346,16 @@ def ask_repository(request: QuestionRequest):
             top_k=5
         )
 
-        # ------------------------------------------
-        # No results
-        # ------------------------------------------
 
         if not results:
 
             return {
-                "answer": (
-                    "I couldn't find relevant information "
-                    "in the repository."
-                ),
+                "answer":
+                    "I couldn't find relevant information in the repository.",
+
                 "sources": []
             }
+
 
         # ------------------------------------------
         # Step 2: Build context
@@ -352,6 +368,7 @@ def ask_repository(request: QuestionRequest):
                 for result in results
             ]
         )
+
 
         # ------------------------------------------
         # Step 3: RAG prompt
@@ -386,6 +403,7 @@ USER QUESTION:
 {request.question}
 """
 
+
         # ------------------------------------------
         # Step 4: Gemini
         # ------------------------------------------
@@ -395,21 +413,30 @@ USER QUESTION:
             contents=prompt
         )
 
+
         # ------------------------------------------
         # Step 5: Return response
         # ------------------------------------------
 
         return {
             "answer": response.text,
+
             "sources": [
                 {
-                    "file_path": result["file_path"],
-                    "chunk_index": result["chunk_index"],
-                    "distance": result["distance"]
+                    "file_path":
+                        result["file_path"],
+
+                    "chunk_index":
+                        result["chunk_index"],
+
+                    "distance":
+                        result["distance"]
                 }
+
                 for result in results
             ]
         }
+
 
     except Exception as e:
 
@@ -431,10 +458,6 @@ USER QUESTION:
 @app.post("/ask-file")
 def ask_file(request: FileQuestionRequest):
 
-    # ------------------------------------------
-    # Validate file
-    # ------------------------------------------
-
     if not request.file_path.strip():
 
         raise HTTPException(
@@ -442,9 +465,6 @@ def ask_file(request: FileQuestionRequest):
             detail="Please select a file."
         )
 
-    # ------------------------------------------
-    # Validate question
-    # ------------------------------------------
 
     if not request.question.strip():
 
@@ -453,11 +473,9 @@ def ask_file(request: FileQuestionRequest):
             detail="Question cannot be empty."
         )
 
-    # ------------------------------------------
-    # Get chunks
-    # ------------------------------------------
 
     chunks = app.state.chunks
+
 
     if not chunks:
 
@@ -466,17 +484,27 @@ def ask_file(request: FileQuestionRequest):
             detail="Please analyze a repository first."
         )
 
+
     print("\n========================================")
-    print("ASK FILE REQUEST")
+
+    print(
+        "ASK FILE REQUEST"
+    )
+
     print(
         "File:",
         request.file_path
     )
+
     print(
         "Question:",
         request.question
     )
-    print("========================================\n")
+
+    print(
+        "========================================\n"
+    )
+
 
     try:
 
@@ -487,12 +515,10 @@ def ask_file(request: FileQuestionRequest):
         file_chunks = [
             chunk
             for chunk in chunks
-            if chunk["file_path"] == request.file_path
+            if chunk["file_path"]
+            == request.file_path
         ]
 
-        # ------------------------------------------
-        # File not found
-        # ------------------------------------------
 
         if not file_chunks:
 
@@ -504,10 +530,12 @@ def ask_file(request: FileQuestionRequest):
                 )
             )
 
+
         print(
             "File chunks found:",
             len(file_chunks)
         )
+
 
         # ------------------------------------------
         # Build file-only context
@@ -520,6 +548,7 @@ def ask_file(request: FileQuestionRequest):
                 for chunk in file_chunks
             ]
         )
+
 
         # ------------------------------------------
         # File-specific prompt
@@ -562,6 +591,7 @@ USER QUESTION:
 {request.question}
 """
 
+
         # ------------------------------------------
         # Gemini
         # ------------------------------------------
@@ -571,18 +601,23 @@ USER QUESTION:
             contents=prompt
         )
 
-        # ------------------------------------------
-        # Return answer
-        # ------------------------------------------
 
         return {
-            "file_path": request.file_path,
-            "question": request.question,
-            "answer": response.text
+            "file_path":
+                request.file_path,
+
+            "question":
+                request.question,
+
+            "answer":
+                response.text
         }
 
+
     except HTTPException:
+
         raise
+
 
     except Exception as e:
 
@@ -606,9 +641,6 @@ def generate_architecture():
 
     chunks = app.state.chunks
 
-    # ------------------------------------------
-    # Check repository
-    # ------------------------------------------
 
     if not chunks:
 
@@ -617,15 +649,24 @@ def generate_architecture():
             detail="Please analyze a repository first."
         )
 
+
     try:
 
         print("\n========================================")
-        print("GENERATING ARCHITECTURE")
+
+        print(
+            "GENERATING ARCHITECTURE"
+        )
+
         print(
             "Chunks:",
             len(chunks)
         )
-        print("========================================\n")
+
+        print(
+            "========================================\n"
+        )
+
 
         # ------------------------------------------
         # Build repository context
@@ -638,6 +679,7 @@ def generate_architecture():
                 for chunk in chunks
             ]
         )
+
 
         # ------------------------------------------
         # Architecture prompt
@@ -678,6 +720,7 @@ REPOSITORY CONTEXT:
 {context}
 """
 
+
         # ------------------------------------------
         # Gemini
         # ------------------------------------------
@@ -687,14 +730,18 @@ REPOSITORY CONTEXT:
             contents=prompt
         )
 
+
         text = response.text
+
 
         # ------------------------------------------
         # Separate architecture and Mermaid
         # ------------------------------------------
 
         architecture = ""
+
         mermaid = ""
+
 
         if "ARCHITECTURE:" in text:
 
@@ -703,12 +750,16 @@ REPOSITORY CONTEXT:
                 1
             )[1]
 
+
         if "MERMAID:" in architecture:
 
-            architecture, mermaid = architecture.split(
-                "MERMAID:",
-                1
+            architecture, mermaid = (
+                architecture.split(
+                    "MERMAID:",
+                    1
+                )
             )
+
 
         # ------------------------------------------
         # Clean Mermaid code fences
@@ -716,15 +767,26 @@ REPOSITORY CONTEXT:
 
         mermaid = (
             mermaid
-            .replace("```mermaid", "")
-            .replace("```", "")
+            .replace(
+                "```mermaid",
+                ""
+            )
+            .replace(
+                "```",
+                ""
+            )
             .strip()
         )
 
+
         return {
-            "architecture": architecture.strip(),
-            "mermaid": mermaid
+            "architecture":
+                architecture.strip(),
+
+            "mermaid":
+                mermaid
         }
+
 
     except Exception as e:
 
@@ -747,14 +809,18 @@ REPOSITORY CONTEXT:
 def debug_state():
 
     return {
-        "chunks": len(
-            app.state.chunks
-        ),
-        "vectors": (
-            app.state.vector_index.ntotal
-            if app.state.vector_index is not None
-            else 0
-        ),
-        "repository": app.state.repository_path
-    }
+        "chunks":
+            len(
+                app.state.chunks
+            ),
 
+        "vectors":
+            (
+                app.state.vector_index.ntotal
+                if app.state.vector_index is not None
+                else 0
+            ),
+
+        "repository":
+            app.state.repository_path
+    }
