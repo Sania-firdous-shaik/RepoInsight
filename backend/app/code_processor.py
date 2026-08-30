@@ -1,8 +1,12 @@
 import os
+
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 
-# Files we don't want to process
+# ==================================================
+# FILES / DIRECTORIES TO IGNORE
+# ==================================================
+
 IGNORED_DIRECTORIES = {
     ".git",
     "node_modules",
@@ -17,7 +21,10 @@ IGNORED_DIRECTORIES = {
 }
 
 
-# File extensions that contain useful code/text
+# ==================================================
+# ALLOWED FILE EXTENSIONS
+# ==================================================
+
 ALLOWED_EXTENSIONS = {
     ".py",
     ".js",
@@ -46,60 +53,80 @@ ALLOWED_EXTENSIONS = {
     ".txt",
     ".sql",
     ".xml",
-    ".env.example",
 }
 
 
-def should_process_file(file_path):
-    """
-    Check whether a file should be included in the RAG pipeline.
-    """
+# ==================================================
+# MAXIMUM FILE SIZE
+# ==================================================
 
-    # Ignore unwanted directories
+# Avoid loading extremely large files into RAM.
+MAX_FILE_SIZE = 500_000
+
+
+# ==================================================
+# SHOULD PROCESS FILE
+# ==================================================
+
+def should_process_file(file_path):
+
     parts = file_path.split(os.sep)
 
-    if any(directory in IGNORED_DIRECTORIES for directory in parts):
+    if any(
+        directory in IGNORED_DIRECTORIES
+        for directory in parts
+    ):
         return False
 
-    # Get extension
     _, extension = os.path.splitext(file_path)
 
     return extension.lower() in ALLOWED_EXTENSIONS
 
 
+# ==================================================
+# READ FILE
+# ==================================================
+
 def read_file(file_path):
-    """
-    Safely read a repository file.
-    """
 
     try:
+
+        # Skip very large files
+        if os.path.getsize(file_path) > MAX_FILE_SIZE:
+            return ""
+
         with open(
             file_path,
             "r",
             encoding="utf-8",
             errors="ignore"
         ) as file:
+
             return file.read()
 
     except Exception:
+
         return ""
 
 
+# ==================================================
+# CREATE CODE CHUNKS
+# ==================================================
+
 def create_code_chunks(repository_path):
-    """
-    Read repository files and split them into chunks.
-    """
 
     splitter = RecursiveCharacterTextSplitter(
         chunk_size=1000,
-        chunk_overlap=200
+        chunk_overlap=100
     )
 
     chunks = []
 
-    for root, directories, files in os.walk(repository_path):
+    for root, directories, files in os.walk(
+        repository_path
+    ):
 
-        # Remove ignored directories from traversal
+        # Remove ignored directories
         directories[:] = [
             directory
             for directory in directories
@@ -108,7 +135,10 @@ def create_code_chunks(repository_path):
 
         for filename in files:
 
-            file_path = os.path.join(root, filename)
+            file_path = os.path.join(
+                root,
+                filename
+            )
 
             # Skip unsupported files
             if not should_process_file(file_path):
@@ -116,20 +146,26 @@ def create_code_chunks(repository_path):
 
             content = read_file(file_path)
 
-            # Skip empty files
+            # Skip empty / oversized files
             if not content.strip():
                 continue
 
-            # Split content
-            file_chunks = splitter.split_text(content)
+            file_chunks = splitter.split_text(
+                content
+            )
 
-            # Store metadata with every chunk
-            for index, chunk in enumerate(file_chunks):
+            for index, chunk in enumerate(
+                file_chunks
+            ):
 
                 chunks.append({
                     "content": chunk,
                     "file_path": file_path,
                     "chunk_index": index
                 })
+
+    print(
+        f"Total code chunks created: {len(chunks)}"
+    )
 
     return chunks

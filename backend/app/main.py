@@ -97,7 +97,6 @@ class FileQuestionRequest(BaseModel):
 
 @app.get("/")
 def root():
-
     return {
         "message": "Welcome to RepoInsight 🚀",
         "status": "Backend is running"
@@ -110,7 +109,6 @@ def root():
 
 @app.get("/health")
 def health():
-
     return {
         "status": "healthy"
     }
@@ -130,7 +128,6 @@ def analyze_repository(request: RepositoryRequest):
         print("Repository:", request.repo_url)
         print("========================================\n")
 
-
         # ------------------------------------------
         # Step 1: Clone repository
         # ------------------------------------------
@@ -143,7 +140,6 @@ def analyze_repository(request: RepositoryRequest):
             "Repository cloned:",
             repository_path
         )
-
 
         # ------------------------------------------
         # Step 2: Create code chunks
@@ -158,22 +154,18 @@ def analyze_repository(request: RepositoryRequest):
             len(new_chunks)
         )
 
-
         # ------------------------------------------
         # Step 3: Create FAISS vector store
         # ------------------------------------------
 
-        new_vector_index, embeddings, new_chunks = (
-            create_vector_store(
-                new_chunks
-            )
+        new_vector_index, embeddings = create_vector_store(
+            new_chunks
         )
 
         print(
             "Vectors created:",
             new_vector_index.ntotal
         )
-
 
         # ------------------------------------------
         # Step 4: Save application state
@@ -184,7 +176,6 @@ def analyze_repository(request: RepositoryRequest):
         app.state.vector_index = new_vector_index
 
         app.state.repository_path = repository_path
-
 
         print(
             "\nRepository state saved successfully."
@@ -203,7 +194,6 @@ def analyze_repository(request: RepositoryRequest):
         print(
             "========================================\n"
         )
-
 
         # ------------------------------------------
         # Step 5: Return result
@@ -229,7 +219,6 @@ def analyze_repository(request: RepositoryRequest):
                 )
         }
 
-
     except Exception as e:
 
         print(
@@ -252,14 +241,12 @@ def list_repository_files():
 
     chunks = app.state.chunks
 
-
     if not chunks:
 
         raise HTTPException(
             status_code=400,
             detail="Please analyze a repository first."
         )
-
 
     files = sorted(
         list(
@@ -269,7 +256,6 @@ def list_repository_files():
             )
         )
     )
-
 
     return {
         "files": files,
@@ -291,11 +277,9 @@ def ask_repository(request: QuestionRequest):
             detail="Question cannot be empty."
         )
 
-
     chunks = app.state.chunks
 
     vector_index = app.state.vector_index
-
 
     print("\n========================================")
 
@@ -324,14 +308,12 @@ def ask_repository(request: QuestionRequest):
         "========================================\n"
     )
 
-
     if not chunks or vector_index is None:
 
         raise HTTPException(
             status_code=400,
             detail="Please analyze a repository first."
         )
-
 
     try:
 
@@ -346,7 +328,6 @@ def ask_repository(request: QuestionRequest):
             top_k=5
         )
 
-
         if not results:
 
             return {
@@ -355,7 +336,6 @@ def ask_repository(request: QuestionRequest):
 
                 "sources": []
             }
-
 
         # ------------------------------------------
         # Step 2: Build context
@@ -368,7 +348,6 @@ def ask_repository(request: QuestionRequest):
                 for result in results
             ]
         )
-
 
         # ------------------------------------------
         # Step 3: RAG prompt
@@ -403,7 +382,6 @@ USER QUESTION:
 {request.question}
 """
 
-
         # ------------------------------------------
         # Step 4: Gemini
         # ------------------------------------------
@@ -412,7 +390,6 @@ USER QUESTION:
             model="gemini-3.6-flash",
             contents=prompt
         )
-
 
         # ------------------------------------------
         # Step 5: Return response
@@ -436,7 +413,6 @@ USER QUESTION:
                 for result in results
             ]
         }
-
 
     except Exception as e:
 
@@ -465,7 +441,6 @@ def ask_file(request: FileQuestionRequest):
             detail="Please select a file."
         )
 
-
     if not request.question.strip():
 
         raise HTTPException(
@@ -473,9 +448,7 @@ def ask_file(request: FileQuestionRequest):
             detail="Question cannot be empty."
         )
 
-
     chunks = app.state.chunks
-
 
     if not chunks:
 
@@ -483,7 +456,6 @@ def ask_file(request: FileQuestionRequest):
             status_code=400,
             detail="Please analyze a repository first."
         )
-
 
     print("\n========================================")
 
@@ -505,7 +477,6 @@ def ask_file(request: FileQuestionRequest):
         "========================================\n"
     )
 
-
     try:
 
         # ------------------------------------------
@@ -519,7 +490,6 @@ def ask_file(request: FileQuestionRequest):
             == request.file_path
         ]
 
-
         if not file_chunks:
 
             raise HTTPException(
@@ -530,12 +500,10 @@ def ask_file(request: FileQuestionRequest):
                 )
             )
 
-
         print(
             "File chunks found:",
             len(file_chunks)
         )
-
 
         # ------------------------------------------
         # Build file-only context
@@ -548,7 +516,6 @@ def ask_file(request: FileQuestionRequest):
                 for chunk in file_chunks
             ]
         )
-
 
         # ------------------------------------------
         # File-specific prompt
@@ -591,7 +558,6 @@ USER QUESTION:
 {request.question}
 """
 
-
         # ------------------------------------------
         # Gemini
         # ------------------------------------------
@@ -600,7 +566,6 @@ USER QUESTION:
             model="gemini-3.6-flash",
             contents=prompt
         )
-
 
         return {
             "file_path":
@@ -613,11 +578,9 @@ USER QUESTION:
                 response.text
         }
 
-
     except HTTPException:
 
         raise
-
 
     except Exception as e:
 
@@ -641,14 +604,12 @@ def generate_architecture():
 
     chunks = app.state.chunks
 
-
     if not chunks:
 
         raise HTTPException(
             status_code=400,
             detail="Please analyze a repository first."
         )
-
 
     try:
 
@@ -667,7 +628,6 @@ def generate_architecture():
             "========================================\n"
         )
 
-
         # ------------------------------------------
         # Build repository context
         # ------------------------------------------
@@ -679,7 +639,6 @@ def generate_architecture():
                 for chunk in chunks
             ]
         )
-
 
         # ------------------------------------------
         # Architecture prompt
@@ -720,7 +679,6 @@ REPOSITORY CONTEXT:
 {context}
 """
 
-
         # ------------------------------------------
         # Gemini
         # ------------------------------------------
@@ -730,9 +688,7 @@ REPOSITORY CONTEXT:
             contents=prompt
         )
 
-
         text = response.text
-
 
         # ------------------------------------------
         # Separate architecture and Mermaid
@@ -742,14 +698,12 @@ REPOSITORY CONTEXT:
 
         mermaid = ""
 
-
         if "ARCHITECTURE:" in text:
 
             architecture = text.split(
                 "ARCHITECTURE:",
                 1
             )[1]
-
 
         if "MERMAID:" in architecture:
 
@@ -759,7 +713,6 @@ REPOSITORY CONTEXT:
                     1
                 )
             )
-
 
         # ------------------------------------------
         # Clean Mermaid code fences
@@ -778,7 +731,6 @@ REPOSITORY CONTEXT:
             .strip()
         )
 
-
         return {
             "architecture":
                 architecture.strip(),
@@ -786,7 +738,6 @@ REPOSITORY CONTEXT:
             "mermaid":
                 mermaid
         }
-
 
     except Exception as e:
 
