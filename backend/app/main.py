@@ -5,11 +5,20 @@ import os
 
 from app.github_loader import clone_repository
 from app.code_processor import create_code_chunks
-from app.vector_store import create_vector_store, search_vector_store
+from app.vector_store import (
+    create_vector_store,
+    search_vector_store
+)
+
 from dotenv import load_dotenv
+from google import genai
+
+
+# ==================================================
+# ENVIRONMENT
+# ==================================================
 
 load_dotenv()
-from google import genai
 
 
 # ==================================================
@@ -42,6 +51,7 @@ app.add_middleware(
 # ==================================================
 # GEMINI
 # ==================================================
+
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 
 if not GEMINI_API_KEY:
@@ -52,6 +62,7 @@ if not GEMINI_API_KEY:
 client = genai.Client(
     api_key=GEMINI_API_KEY
 )
+
 
 # ==================================================
 # APPLICATION STATE
@@ -74,12 +85,18 @@ class QuestionRequest(BaseModel):
     question: str
 
 
+class FileQuestionRequest(BaseModel):
+    file_path: str
+    question: str
+
+
 # ==================================================
 # ROOT
 # ==================================================
 
 @app.get("/")
 def root():
+
     return {
         "message": "Welcome to RepoInsight 🚀",
         "status": "Backend is running"
@@ -92,6 +109,7 @@ def root():
 
 @app.get("/health")
 def health():
+
     return {
         "status": "healthy"
     }
@@ -119,7 +137,10 @@ def analyze_repository(request: RepositoryRequest):
             request.repo_url
         )
 
-        print("Repository cloned:", repository_path)
+        print(
+            "Repository cloned:",
+            repository_path
+        )
 
         # ------------------------------------------
         # Step 2: Create code chunks
@@ -148,7 +169,7 @@ def analyze_repository(request: RepositoryRequest):
         )
 
         # ------------------------------------------
-        # Step 4: SAVE INTO APP STATE
+        # Step 4: Save application state
         # ------------------------------------------
 
         app.state.chunks = new_chunks
@@ -156,9 +177,19 @@ def analyze_repository(request: RepositoryRequest):
         app.state.repository_path = repository_path
 
         print("\nRepository state saved successfully.")
-        print("Chunks:", len(app.state.chunks))
-        print("Vectors:", app.state.vector_index.ntotal)
+        print(
+            "Chunks:",
+            len(app.state.chunks)
+        )
+        print(
+            "Vectors:",
+            app.state.vector_index.ntotal
+        )
         print("========================================\n")
+
+        # ------------------------------------------
+        # Step 5: Return result
+        # ------------------------------------------
 
         return {
             "message": "Repository successfully indexed",
@@ -174,12 +205,54 @@ def analyze_repository(request: RepositoryRequest):
 
     except Exception as e:
 
-        print("ANALYSIS ERROR:", str(e))
+        print(
+            "ANALYSIS ERROR:",
+            str(e)
+        )
 
         raise HTTPException(
             status_code=500,
             detail=str(e)
         )
+
+
+# ==================================================
+# LIST REPOSITORY FILES
+# ==================================================
+
+@app.get("/files")
+def list_repository_files():
+
+    chunks = app.state.chunks
+
+    # ------------------------------------------
+    # Check repository
+    # ------------------------------------------
+
+    if not chunks:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Please analyze a repository first."
+        )
+
+    # ------------------------------------------
+    # Get unique file paths
+    # ------------------------------------------
+
+    files = sorted(
+        list(
+            set(
+                chunk["file_path"]
+                for chunk in chunks
+            )
+        )
+    )
+
+    return {
+        "files": files,
+        "total_files": len(files)
+    }
 
 
 # ==================================================
@@ -189,6 +262,10 @@ def analyze_repository(request: RepositoryRequest):
 @app.post("/ask")
 def ask_repository(request: QuestionRequest):
 
+    # ------------------------------------------
+    # Validate question
+    # ------------------------------------------
+
     if not request.question.strip():
 
         raise HTTPException(
@@ -197,7 +274,7 @@ def ask_repository(request: QuestionRequest):
         )
 
     # ------------------------------------------
-    # Check repository state
+    # Get application state
     # ------------------------------------------
 
     chunks = app.state.chunks
@@ -205,13 +282,25 @@ def ask_repository(request: QuestionRequest):
 
     print("\n========================================")
     print("ASK REQUEST")
-    print("Question:", request.question)
-    print("Chunks available:", len(chunks))
+    print(
+        "Question:",
+        request.question
+    )
+    print(
+        "Chunks available:",
+        len(chunks)
+    )
     print(
         "Vector index:",
-        "Available" if vector_index is not None else "None"
+        "Available"
+        if vector_index is not None
+        else "None"
     )
     print("========================================\n")
+
+    # ------------------------------------------
+    # Check repository state
+    # ------------------------------------------
 
     if not chunks or vector_index is None:
 
@@ -233,10 +322,17 @@ def ask_repository(request: QuestionRequest):
             top_k=5
         )
 
+        # ------------------------------------------
+        # No results
+        # ------------------------------------------
+
         if not results:
 
             return {
-                "answer": "I couldn't find relevant information in the repository.",
+                "answer": (
+                    "I couldn't find relevant information "
+                    "in the repository."
+                ),
                 "sources": []
             }
 
@@ -257,16 +353,22 @@ def ask_repository(request: QuestionRequest):
         # ------------------------------------------
 
         prompt = f"""
-You are RepoInsight, an AI assistant that answers questions about GitHub repositories.
+You are RepoInsight, an AI assistant that answers
+questions about GitHub repositories.
 
-Your job is to explain the repository using the provided code context.
+Your job is to explain the repository using the
+provided code context.
 
 IMPORTANT RULES:
 
 1. Answer using ONLY the repository context below.
-2. Do not invent files, functions, technologies, or behavior.
-3. If the answer cannot be determined from the context, say:
+2. Do not invent files, functions, technologies,
+   or behavior.
+3. If the answer cannot be determined from the
+   context, say:
+
 "I couldn't find enough information in the repository."
+
 4. Mention relevant file names whenever possible.
 5. Keep the explanation clear and useful for a developer.
 
@@ -280,7 +382,7 @@ USER QUESTION:
 """
 
         # ------------------------------------------
-        # Step 4: Gemini answer
+        # Step 4: Gemini
         # ------------------------------------------
 
         response = client.models.generate_content(
@@ -306,7 +408,325 @@ USER QUESTION:
 
     except Exception as e:
 
-        print("ASK ERROR:", str(e))
+        print(
+            "ASK ERROR:",
+            str(e)
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+
+
+# ==================================================
+# ASK ABOUT SPECIFIC FILE
+# ==================================================
+
+@app.post("/ask-file")
+def ask_file(request: FileQuestionRequest):
+
+    # ------------------------------------------
+    # Validate file
+    # ------------------------------------------
+
+    if not request.file_path.strip():
+
+        raise HTTPException(
+            status_code=400,
+            detail="Please select a file."
+        )
+
+    # ------------------------------------------
+    # Validate question
+    # ------------------------------------------
+
+    if not request.question.strip():
+
+        raise HTTPException(
+            status_code=400,
+            detail="Question cannot be empty."
+        )
+
+    # ------------------------------------------
+    # Get chunks
+    # ------------------------------------------
+
+    chunks = app.state.chunks
+
+    if not chunks:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Please analyze a repository first."
+        )
+
+    print("\n========================================")
+    print("ASK FILE REQUEST")
+    print(
+        "File:",
+        request.file_path
+    )
+    print(
+        "Question:",
+        request.question
+    )
+    print("========================================\n")
+
+    try:
+
+        # ------------------------------------------
+        # Find chunks for selected file
+        # ------------------------------------------
+
+        file_chunks = [
+            chunk
+            for chunk in chunks
+            if chunk["file_path"] == request.file_path
+        ]
+
+        # ------------------------------------------
+        # File not found
+        # ------------------------------------------
+
+        if not file_chunks:
+
+            raise HTTPException(
+                status_code=404,
+                detail=(
+                    "Selected file was not found "
+                    "in the indexed repository."
+                )
+            )
+
+        print(
+            "File chunks found:",
+            len(file_chunks)
+        )
+
+        # ------------------------------------------
+        # Build file-only context
+        # ------------------------------------------
+
+        context = "\n\n".join(
+            [
+                f"FILE: {chunk['file_path']}\n"
+                f"CODE:\n{chunk['content']}"
+                for chunk in file_chunks
+            ]
+        )
+
+        # ------------------------------------------
+        # File-specific prompt
+        # ------------------------------------------
+
+        prompt = f"""
+You are RepoInsight, an AI code assistant.
+
+The user selected ONE specific file from a
+GitHub repository.
+
+Answer the user's question using ONLY the
+code from this selected file.
+
+IMPORTANT RULES:
+
+1. Use ONLY the provided file context.
+2. Do NOT use information from other files.
+3. Do NOT invent functions, classes, APIs,
+   technologies, or behavior.
+4. Explain the code clearly for a developer.
+5. Mention function names, classes, variables,
+   or important sections from the file whenever
+   relevant.
+6. If the answer cannot be determined from this
+   file, say:
+
+"I couldn't find enough information in this file."
+
+SELECTED FILE:
+
+{request.file_path}
+
+FILE CONTEXT:
+
+{context}
+
+USER QUESTION:
+
+{request.question}
+"""
+
+        # ------------------------------------------
+        # Gemini
+        # ------------------------------------------
+
+        response = client.models.generate_content(
+            model="gemini-3.6-flash",
+            contents=prompt
+        )
+
+        # ------------------------------------------
+        # Return answer
+        # ------------------------------------------
+
+        return {
+            "file_path": request.file_path,
+            "question": request.question,
+            "answer": response.text
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+
+        print(
+            "ASK FILE ERROR:",
+            str(e)
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail=str(e)
+        )
+
+
+# ==================================================
+# GENERATE ARCHITECTURE
+# ==================================================
+
+@app.post("/generate-architecture")
+def generate_architecture():
+
+    chunks = app.state.chunks
+
+    # ------------------------------------------
+    # Check repository
+    # ------------------------------------------
+
+    if not chunks:
+
+        raise HTTPException(
+            status_code=400,
+            detail="Please analyze a repository first."
+        )
+
+    try:
+
+        print("\n========================================")
+        print("GENERATING ARCHITECTURE")
+        print(
+            "Chunks:",
+            len(chunks)
+        )
+        print("========================================\n")
+
+        # ------------------------------------------
+        # Build repository context
+        # ------------------------------------------
+
+        context = "\n\n".join(
+            [
+                f"FILE: {chunk['file_path']}\n"
+                f"CODE:\n{chunk['content']}"
+                for chunk in chunks
+            ]
+        )
+
+        # ------------------------------------------
+        # Architecture prompt
+        # ------------------------------------------
+
+        prompt = f"""
+You are RepoInsight, an AI software architecture
+analyzer.
+
+Analyze the provided GitHub repository and generate
+its architecture based ONLY on the repository context.
+
+Do NOT invent components that are not present.
+
+Return your response in exactly this format:
+
+ARCHITECTURE:
+<short explanation of the architecture>
+
+MERMAID:
+<valid Mermaid graph TD diagram>
+
+IMPORTANT:
+
+- Use graph TD.
+- Use simple node names.
+- Show the major components and their relationships.
+- Include frontend, backend, database/vector store,
+  APIs, AI/LLM, or other components ONLY if they
+  actually exist in the repository.
+- Do not use Markdown code fences around the
+  Mermaid diagram.
+- Keep the Mermaid diagram valid.
+- Avoid special characters in Mermaid node IDs.
+
+REPOSITORY CONTEXT:
+
+{context}
+"""
+
+        # ------------------------------------------
+        # Gemini
+        # ------------------------------------------
+
+        response = client.models.generate_content(
+            model="gemini-3.6-flash",
+            contents=prompt
+        )
+
+        text = response.text
+
+        # ------------------------------------------
+        # Separate architecture and Mermaid
+        # ------------------------------------------
+
+        architecture = ""
+        mermaid = ""
+
+        if "ARCHITECTURE:" in text:
+
+            architecture = text.split(
+                "ARCHITECTURE:",
+                1
+            )[1]
+
+        if "MERMAID:" in architecture:
+
+            architecture, mermaid = architecture.split(
+                "MERMAID:",
+                1
+            )
+
+        # ------------------------------------------
+        # Clean Mermaid code fences
+        # ------------------------------------------
+
+        mermaid = (
+            mermaid
+            .replace("```mermaid", "")
+            .replace("```", "")
+            .strip()
+        )
+
+        return {
+            "architecture": architecture.strip(),
+            "mermaid": mermaid
+        }
+
+    except Exception as e:
+
+        print(
+            "ARCHITECTURE ERROR:",
+            str(e)
+        )
 
         raise HTTPException(
             status_code=500,
@@ -322,7 +742,9 @@ USER QUESTION:
 def debug_state():
 
     return {
-        "chunks": len(app.state.chunks),
+        "chunks": len(
+            app.state.chunks
+        ),
         "vectors": (
             app.state.vector_index.ntotal
             if app.state.vector_index is not None
@@ -330,3 +752,4 @@ def debug_state():
         ),
         "repository": app.state.repository_path
     }
+
