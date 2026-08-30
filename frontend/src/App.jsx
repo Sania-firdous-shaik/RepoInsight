@@ -227,7 +227,7 @@ function App() {
 
     try {
       const response = await fetch(
-        "http://127.0.0.1:8000/analyze-repository",
+        "https://repoinsight-backend-nc64.onrender.com/analyze-repository",
         {
           method: "POST",
           headers: {
@@ -256,7 +256,7 @@ function App() {
       // ----------------------------------------------
 
       const filesResponse = await fetch(
-        "http://127.0.0.1:8000/files"
+        "https://repoinsight-backend-nc64.onrender.com/files"
       );
 
       const filesData = await filesResponse.json();
@@ -296,7 +296,7 @@ function App() {
 
     try {
       const response = await fetch(
-        "http://127.0.0.1:8000/ask",
+        "https://repoinsight-backend-nc64.onrender.com/ask",
         {
           method: "POST",
           headers: {
@@ -350,7 +350,7 @@ function App() {
 
     try {
       const response = await fetch(
-        "http://127.0.0.1:8000/ask-file",
+        "https://repoinsight-backend-nc64.onrender.com/ask-file",
         {
           method: "POST",
           headers: {
@@ -395,7 +395,7 @@ function App() {
 
     try {
       const response = await fetch(
-        "http://127.0.0.1:8000/generate-architecture",
+        "https://repoinsight-backend-nc64.onrender.com/generate-architecture",
         {
           method: "POST",
           headers: {
